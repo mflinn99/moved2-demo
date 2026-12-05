@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Moved2 | Interactive demo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px system-ui;color:#102928;background:#eef2ed}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #cbd8cf;background:white;border-radius:9px;padding:.65rem .85rem;color:inherit}button:hover{border-color:#0b624f}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #198970;outline-offset:2px}button.primary,nav button[aria-current=true]{background:#c9f47e;color:#183028;border-color:#c9f47e}header{background:#102e2a;color:#fff;padding:1.2rem max(4vw,1rem);display:flex;justify-content:space-between;gap:1rem;align-items:center;flex-wrap:wrap}header strong{font-size:1.65rem;letter-spacing:-.06em}header strong span{color:#c9f47e}header small{color:#c7ddd4}nav{display:flex;gap:.45rem;flex-wrap:wrap}nav button{background:transparent;color:white;border-color:#526e64}main{max-width:1250px;margin:auto;padding:2rem 1rem}h1{font-size:clamp(2rem,5vw,4rem);letter-spacing:-.065em;line-height:1;margin:.35em 0}h2{letter-spacing:-.035em;margin:.15em 0 .55em}p{line-height:1.5}.muted{color:#49655e}.hero{background:#164b40;color:white;padding:clamp(1.25rem,4vw,3rem);border-radius:20px;margin-bottom:1rem}.hero p{max-width:650px;color:#d3eae0}.metrics,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:1rem;margin:1rem 0}.card{background:white;border:1px solid #dbe4dc;border-radius:15px;padding:1.15rem}.metric strong{display:block;font-size:2rem;letter-spacing:-.05em;margin-top:.2rem}.pill{display:inline-block;background:#e6f4df;color:#204d36;padding:.28rem .55rem;border-radius:20px;font-size:.82rem;font-weight:650}.row{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}th,td{padding:.8rem .6rem;border-bottom:1px solid #e5ece5}th{color:#49655e;font-size:.88rem}label{display:grid;gap:.35rem;margin:.65rem 0}input,select{width:100%;padding:.65rem;border:1px solid #aebfb3;border-radius:7px;background:white;color:inherit}dialog{width:min(94vw,540px);border:1px solid #ccd8cd;border-radius:18px;padding:1.4rem;color:inherit}dialog::backdrop{background:#102e2aa0}menu{padding:0;display:flex;gap:.6rem;justify-content:flex-end;flex-wrap:wrap}footer{padding:1rem;text-align:center;color:#49655e}meter{width:100%;height:1.3rem}#notice{min-height:1.4em;color:#205b49}.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:1rem}
+</style>
+<header><div><strong>moved<span>2</span></strong><br><small>Interactive demo · sample data</small></div><nav aria-label="Workspace"><button data-view="landlord">Landlord</button><button data-view="dispatch">Dispatch</button><button data-view="evri">Evri referrals</button><button data-view="economics">Economics</button></nav></header>
+<main id="app"></main><footer><span id="notice" role="status"></span><br>Simulation only. No bookings, payments or messages leave this browser. <button id="reset">Reset demo</button></footer>
+<dialog id="modal" aria-labelledby="dialog-title"></dialog>
+<script>
+const services={
+  'Void clearance':{price:150,cost:105},'Appliance swap':{price:110,cost:75},
+  'Furniture move':{price:95,cost:65},'Bulky return':{price:90,cost:60}
+};
+const seed=[
+  {id:1043,type:'Void clearance',area:'LS12',route:'Moved2 crew',status:'Awaiting crew',day:'2026-12-04'},
+  {id:1042,type:'Appliance swap',area:'LS11',route:'Own contractor',status:'Booked',day:'2026-12-04'},
+  {id:1041,type:'Bulky return',area:'LS12',route:'Evri referral',status:'Completed',day:'2026-12-02',proof:'Collection confirmed by crew'}
+];
+const app=document.querySelector('#app'),modal=document.querySelector('#modal'),notice=document.querySelector('#notice');
+const key='moved2-demo-v1';
+let jobs=structuredClone(seed),view='landlord',filter='All',params={volume:400,conversion:25,margin:30,overheads:0};
+try{const saved=JSON.parse(localStorage.getItem(key));if(Array.isArray(saved))jobs=saved}catch{}
+const pounds=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:0}).format(n);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const charge=j=>j.route==='Own contractor'?0:services[j.type].price;
+const metric=(label,value)=>'<div class="card metric"><span class="muted">'+label+'</span><strong>'+value+'</strong></div>';
+function save(message){try{localStorage.setItem(key,JSON.stringify(jobs))}catch{}notice.textContent=message;render()}
+function table(list){
+  return '<div class="scroll"><table><thead><tr><th>Job</th><th>Area</th><th>Slot</th><th>Fulfilment</th><th>Status</th><th>Moved2 fee</th><th></th></tr></thead><tbody>'+
+  (list.length?list.map(j=>'<tr><td><strong>'+esc(j.type)+'</strong><br><small>#'+j.id+'</small></td><td>'+esc(j.area)+'</td><td>'+esc(j.day)+'</td><td>'+esc(j.route)+'</td><td><span class="pill">'+esc(j.status)+'</span></td><td>'+ (charge(j)?pounds(charge(j)):'Free')+'</td><td><button data-job="'+j.id+'">Open job</button></td></tr>').join(''):'<tr><td colspan="7">No jobs in this view.</td></tr>')+'</tbody></table></div>';
+}
+function render(){
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',b.dataset.view===view));
+  const own=jobs.filter(j=>j.route==='Own contractor'),paid=jobs.filter(charge),referrals=jobs.filter(j=>j.route==='Evri referral');
+  if(view==='landlord'){
+    app.innerHTML='<section class="hero"><span class="pill">Landlord workspace</span><h1>One place for every property job.</h1><p>Book your own contractors for free. Pay a fixed rate when you ask Moved2 to provide and manage a crew.</p><button class="primary" data-new="landlord">Create a job</button></section><div class="metrics">'+metric('Jobs logged',jobs.length)+metric('Own-contractor jobs',own.length)+metric('Platform subscription','£0')+'</div><section class="card"><div class="row"><h2>Property jobs</h2><div><button data-filter="All">All jobs</button> <button data-filter="Free">Own contractor</button> <button data-filter="Paid">Paid fulfilment</button></div></div>'+table(filter==='Free'?own:filter==='Paid'?paid:jobs)+'</section>';
+  }else if(view==='dispatch'){
+    const active=jobs.filter(j=>j.status!=='Completed');
+    app.innerHTML='<section class="hero"><h1>Dispatch desk</h1><p>Assign crews, handle failed visits and verify proof of completion.</p></section><div class="metrics">'+metric('Awaiting crew',jobs.filter(j=>j.status==='Awaiting crew').length)+metric('Active jobs',active.length)+metric('Completed',jobs.length-active.length)+'</div><section class="card"><h2>Dispatch queue</h2>'+table([...active,...jobs.filter(j=>j.status==='Completed')])+'</section>';
+  }else if(view==='evri'){
+    const done=referrals.filter(j=>j.status==='Completed');
+    app.innerHTML='<section class="hero"><span class="pill">Partner scenario</span><h1>Bulky returns</h1><p>Refer booked two-person collections to Moved2. This example charges a wholesale fee on completion.</p><button class="primary" data-new="evri">Refer a return</button></section><div class="metrics">'+metric('Referrals',referrals.length)+metric('Completed collections',done.length)+metric('Fees earned',pounds(done.reduce((sum,j)=>sum+charge(j),0)))+'</div><section class="card"><h2>Referral tracking</h2>'+table(referrals)+'</section>';
+  }else{
+    const fields=[['volume','Monthly jobs logged',0,10000],['conversion','Paid conversion (%)',0,100],['margin','Contribution per paid job (£)',0,1000],['overheads','Monthly fixed costs (£)',0,30000]];
+    app.innerHTML='<section class="hero"><h1>Can free software pay back?</h1><p>Model how many jobs need to convert to paid fulfilment to recover the £30,000 build.</p></section><div class="split"><section class="card"><h2>Scenario assumptions</h2>'+fields.map(([id,label,min,max])=>'<label>'+label+'<input type="number" data-param="'+id+'" min="'+min+'" max="'+max+'" value="'+params[id]+'"></label>').join('')+'</section><section class="card"><h2>Monthly economics</h2><div id="results" aria-live="polite"></div></section></div><section class="card"><h2>Completed jobs in this demo</h2><p>'+pounds(paid.filter(j=>j.status==='Completed').reduce((sum,j)=>sum+charge(j),0))+' in fulfilment fees earned. Own-contractor jobs earn £0 in platform fees.</p></section>';
+    economics();
+  }
+}
+function economics(){
+  const count=params.volume*params.conversion/100,net=count*params.margin-params.overheads,months=30000/net;
+  document.querySelector('#results').innerHTML='<p>Expected paid jobs / month <strong>'+Number(count.toFixed(1))+'</strong></p><p>Net monthly contribution <strong>'+pounds(net)+'</strong></p><p>Build payback <strong>'+(net>0?months.toLocaleString('en-GB',{maximumFractionDigits:1})+' months':'No payback at these assumptions')+'</strong></p><label>Build cost recovered after 12 months <meter min="0" max="30000" value="'+Math.max(0,Math.min(30000,12*net))+'"></meter></label>';
+}
+function newJob(partner){
+  modal.innerHTML='<form id="new-job"><h2 id="dialog-title">'+(partner?'Refer a bulky return':'Create a property job')+'</h2><label>Service<select name="type">'+Object.keys(services).filter(s=>partner?s==='Bulky return':s!=='Bulky return').map(s=>'<option>'+s+'</option>').join('')+'</select></label><label>Postcode area<input name="area" required maxlength="10" placeholder="LS12"></label><label>Requested date<input type="date" name="day" value="2026-12-04" required></label>'+(partner?'<input type="hidden" name="route" value="Evri referral">':'<label>Fulfilment<select name="route"><option>Own contractor</option><option>Moved2 crew</option></select></label>')+'<p id="quote" class="pill" aria-live="polite"></p><menu><button type="button" data-close>Cancel</button><button class="primary">Save job</button></menu></form>';
+  const form=modal.querySelector('form');
+  function quote(){const v=Object.fromEntries(new FormData(form));modal.querySelector('#quote').textContent=charge(v)?pounds(charge(v))+' ex VAT · charged on completion':'£0 Moved2 fee · contractor costs paid separately'}
+  form.addEventListener('change',quote);quote();
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    const job=Object.fromEntries(new FormData(form));job.area=job.area.trim().toUpperCase();
+    if(!job.area){form.elements.area.focus();return}
+    job.id=Math.max(1043,...jobs.map(j=>j.id))+1;
+    job.status=job.route==='Own contractor'?'Booked':'Awaiting crew';
+    jobs.unshift(job);filter='All';modal.close();save('Job #'+job.id+' created.');
+  });
+  modal.showModal();
+}
+function openJob(job){
+  const next={'Awaiting crew':'Booked','Booked':'In progress','In progress':'Completed','Needs rebooking':'Booked'}[job.status];
+  const action={'Awaiting crew':'Assign sample crew','Booked':'Start job','In progress':'Complete job','Needs rebooking':'Confirm new slot'}[job.status];
+  modal.innerHTML='<form><h2 id="dialog-title">'+esc(job.type)+' · #'+job.id+'</h2><p>'+esc(job.area)+' · '+esc(job.day)+' · '+esc(job.route)+'</p><span class="pill">'+esc(job.status)+'</span><p><strong>Fulfilment fee</strong> '+pounds(charge(job))+' ex VAT</p>'+(job.crew?'<p>Crew: '+esc(job.crew)+'</p>':'')+(job.proof?'<p>Completion evidence: '+esc(job.proof)+'</p>':'')+(next==='Completed'?'<label>Completion evidence<input name="proof" placeholder="e.g. Collected and signed by resident" required maxlength="160"></label>':'')+(job.status==='Needs rebooking'?'<label>New date<input type="date" name="day" required></label>':'')+'<menu><button type="button" data-close>Close</button>'+(job.status==='In progress'?'<button type="button" data-fail>Record failed visit</button>':'')+(action?'<button class="primary">'+action+'</button>':'')+'</menu></form>';
+  const form=modal.querySelector('form');
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    if(!next)return;
+    if(next==='Completed'){const proof=form.elements.proof.value.trim();if(!proof){form.elements.proof.focus();return}job.proof=proof}
+    if(job.status==='Awaiting crew')job.crew='West Leeds Van Team';
+    if(job.status==='Needs rebooking')job.day=form.elements.day.value;
+    job.status=next;modal.close();save('Job #'+job.id+' updated to '+next.toLowerCase()+'.');
+  });
+  modal.querySelector('[data-fail]')?.addEventListener('click',()=>{job.status='Needs rebooking';modal.close();save('Failed visit recorded. No completion fee charged.')});
+  modal.showModal();
+}
+document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(b){view=b.dataset.view;render()}});
+app.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.filter){filter=b.dataset.filter;render()}
+  if(b.dataset.new)newJob(b.dataset.new==='evri');
+  if(b.dataset.job){const job=jobs.find(j=>j.id===Number(b.dataset.job));if(job)openJob(job)}
+});
+app.addEventListener('input',e=>{
+  const field=e.target;if(!field.dataset.param)return;
+  params[field.dataset.param]=Math.max(Number(field.min),Math.min(Number(field.max),Number(field.value)||0));economics();
+});
+modal.addEventListener('click',e=>{if(e.target.closest('[data-close]'))modal.close()});
+document.querySelector('#reset').addEventListener('click',()=>{
+  if(!confirm('Reset sample jobs and economics assumptions?'))return;
+  jobs=structuredClone(seed);params={volume:400,conversion:25,margin:30,overheads:0};filter='All';view='landlord';save('Demo reset.');
+});
+render();
+</script></html>
